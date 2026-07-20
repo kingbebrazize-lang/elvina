@@ -1,0 +1,29 @@
+import { kv } from '@vercel/kv';
+
+function cors(res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+}
+
+export default async function handler(req, res) {
+  cors(res);
+  if (req.method === 'OPTIONS') return res.status(200).end();
+
+  // GET /api/users  (admin sees all participants)
+  if (req.method === 'GET') {
+    const q = ((req.query.q) || '').toLowerCase();
+    const ids = (await kv.smembers('user:ids')) || [];
+    if (!ids.length) return res.json([]);
+    const users = (await Promise.all(ids.map(id => kv.get('user:' + id)))).filter(Boolean);
+    const filtered = q
+      ? users.filter(u =>
+          (u.name || '').toLowerCase().includes(q) ||
+          (u.username || '').toLowerCase().includes(q)
+        )
+      : users;
+    return res.json(filtered);
+  }
+
+  res.status(405).end();
+}
